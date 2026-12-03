@@ -34,8 +34,8 @@ import PdfPreview from "./pdf-preview";
 import { ServicePicker } from "./service-picker";
 import { Card, Field, Toggle, btnGhost, btnPrimary, inputCls } from "./ui";
 
-// v2: los borradores v1 traían precios de venta y términos anteriores al margen gerencial.
-const DRAFT_KEY = "signal-cotizacion-borrador-v2";
+// v3: los borradores v2 traían las tarifas base anteriores al ajuste del 2026-12-03 (+$10 / +$30 / video 370).
+const DRAFT_KEY = "signal-cotizacion-borrador-v3";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 

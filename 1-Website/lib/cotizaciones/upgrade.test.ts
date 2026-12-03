@@ -56,20 +56,21 @@ test("una cotización de la versión anterior se reconoce como tal; una nueva o 
 test("actualizar: tarifas del catálogo vigente, fee activado y términos nuevos", () => {
   const { quote, summary } = upgradeQuote(legacyQuote(), CATALOG, defaultTerms());
   const [redes, web, medida, video, retirado] = quote.lines;
-  assert.equal(redes.cost, 320); // catálogo vigente (antes: precio de venta 625)
-  assert.equal(redes.price, 320); // margen 0 hasta que la gerencia elija uno
-  assert.equal(web.cost, 500);
-  assert.equal(web.price, 500);
+  assert.equal(redes.cost, 330); // catálogo vigente (antes: precio de venta 625)
+  assert.equal(redes.price, 330); // margen 0 hasta que la gerencia elija uno
+  assert.equal(web.cost, 510);
+  assert.equal(web.price, 510);
+  assert.equal(video.cost, 370); // video ya tiene tarifa por defecto: reemplaza el "A cotizar" viejo
+  assert.equal(video.price, 370);
   // se conserva lo editado para el cliente
   assert.equal(redes.description, "Texto editado para este cliente");
   assert.equal(redes.billing, "mensual");
   assert.equal(quote.number, "SIG-2026-001");
-  // personalizadas, "A cotizar" y servicios retirados no se tocan
+  // personalizadas y servicios retirados del catálogo no se tocan
   assert.equal(medida.price, 300.5);
   assert.equal(medida.cost, undefined);
-  assert.equal(video.price, null);
   assert.equal(retirado.price, 99);
-  assert.deepEqual(summary, { fromCatalog: 2, kept: 3, margin: 0 });
+  assert.deepEqual(summary, { fromCatalog: 3, kept: 2, margin: 0 });
   assert.equal(quote.stripeFee, true);
   assert.equal(quote.margin, 0);
   assert.equal(quote.terms.length, defaultTerms().length);
@@ -79,7 +80,7 @@ test("actualizar: tarifas del catálogo vigente, fee activado y términos nuevos
 test("actualizar y luego elegir margen: todas las líneas, incluso las personalizadas, se recalculan", () => {
   const { quote } = upgradeQuote(legacyQuote(), CATALOG, defaultTerms());
   const out = applyMargin(quote.lines, 40);
-  assert.deepEqual(out.map((l) => l.price), [448, 700, 421, null, 139]); // 300.5 -> base 301 -> 421
+  assert.deepEqual(out.map((l) => l.price), [462, 714, 421, 518, 139]); // 300.5 -> base 301 -> 421
   assert.equal(out[2].cost, 301);
   assert.ok(out.every((l) => l.price === null || Number.isInteger(l.price)));
 });
@@ -87,8 +88,8 @@ test("actualizar y luego elegir margen: todas las líneas, incluso las personali
 test("actualizar conserva el margen que la cotización ya tuviera", () => {
   const { quote, summary } = upgradeQuote({ ...legacyQuote(), margin: 50 }, CATALOG, defaultTerms());
   assert.equal(summary.margin, 50);
-  assert.equal(quote.lines[0].price, 480); // 320 x 1.5
-  assert.equal(quote.lines[1].price, 750); // 500 x 1.5
+  assert.equal(quote.lines[0].price, 495); // 330 x 1.5
+  assert.equal(quote.lines[1].price, 765); // 510 x 1.5
 });
 
 test("el PDF de una cotización actualizada: precios con margen + 7 %, enteros y sin datos internos", () => {
@@ -110,5 +111,5 @@ test("el PDF de una cotización actualizada: precios con margen + 7 %, enteros y
 
 test("repriceLine sobre una línea vieja sin actualizar toma el precio viejo como base (por eso existe 'Actualizar')", () => {
   const old = legacyQuote().lines[0]; // precio de venta 625, sin tarifa base
-  assert.equal(repriceLine(old, 40).price, 875); // 625 x 1.4: NO es la tarifa nueva (320 x 1.4 = 448)
+  assert.equal(repriceLine(old, 40).price, 875); // 625 x 1.4: NO es la tarifa nueva (330 x 1.4 = 462)
 });
