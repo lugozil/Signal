@@ -12,8 +12,16 @@ export interface QuoteLine {
   catalogId?: string;
   name: string;
   description: string;
-  /** null = "A cotizar". */
+  /** Precio al cliente (es el que sale en el PDF). null = "A cotizar". */
   price: number | null;
+  /**
+   * Costo interno (USD). SOLO USO INTERNO: nunca sale en el PDF. Si existe y el precio no se
+   * ajustó a mano, el precio = costo x (1 + margen). Ausente en líneas personalizadas y en
+   * cotizaciones guardadas antes del margen gerencial.
+   */
+  cost?: number | null;
+  /** El precio se escribió a mano: los cambios de margen no lo recalculan solos. */
+  manualPrice?: boolean;
   billing: Billing;
   /** Servicio de pauta: añade la nota "inversión publicitaria no incluida". */
   adsFee?: boolean;
@@ -33,7 +41,7 @@ export interface TermBlock {
   id: string;
   scope: TermScope;
   title: string;
-  /** Admite los marcadores {dias}, {meses} y {deposito}. */
+  /** Admite los marcadores {dias}, {meses}, {plazo}, {deposito} y {pagos_unicos}. */
   body: string;
   enabled: boolean;
 }
@@ -63,6 +71,11 @@ export interface Quote {
   taxRate: number;
   /** Porcentaje de depósito sobre los pagos únicos. */
   depositRate: number;
+  /**
+   * Margen de ganancia gerencial (%) sobre el costo interno. SOLO USO INTERNO: no sale en el PDF.
+   * Ausente en cotizaciones guardadas antes del margen (se lee como 0).
+   */
+  margin?: number;
   notes: string;
   terms: TermBlock[];
 }
@@ -71,8 +84,8 @@ export interface CatalogItem {
   id: string;
   name: string;
   description: string;
-  /** null = "A cotizar" hasta que se defina la tarifa. */
-  price: number | null;
+  /** COSTO INTERNO base (USD); el precio al cliente sale de aplicarle el margen. null = "A cotizar". */
+  cost: number | null;
   billing: Billing;
   /** Servicio de pauta: la inversión publicitaria no está incluida. */
   adsFee?: boolean;

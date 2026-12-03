@@ -22,6 +22,7 @@ export function newQuote(): Quote {
     taxEnabled: false,
     taxRate: DEFAULTS.taxRate,
     depositRate: DEFAULTS.depositRate,
+    margin: 0,
     notes: "",
     terms: defaultTerms(),
   };

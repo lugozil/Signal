@@ -63,7 +63,32 @@ export function formatDateShort(value: string): string {
   return `${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()].slice(0, 3).toUpperCase()} ${d.getFullYear()}`;
 }
 
-/** Reemplaza {dias}, {meses} y {deposito} en los términos. */
+const MONTH_WORDS = [
+  "", "un", "dos", "tres", "cuatro", "cinco", "seis",
+  "siete", "ocho", "nueve", "diez", "once", "doce",
+];
+
+/** "tres (3) meses" — el plazo escrito en letras y número, como en una cláusula contractual. */
+export function plazoTexto(months: number): string {
+  const n = Math.max(1, Math.trunc(months) || 1);
+  const unit = n === 1 ? "mes" : "meses";
+  const word = MONTH_WORDS[n];
+  return word ? `${word} (${n}) ${unit}` : `${n} ${unit}`;
+}
+
+/** Cómo se cobran los pagos únicos según el depósito: 0 % = todo contra entrega. */
+export function pagosUnicosTexto(depositRate: number): string {
+  const d = Math.min(100, Math.max(0, Number(depositRate) || 0));
+  if (d <= 0) return "100% contra entrega del proyecto";
+  if (d >= 100) return "100% al iniciar el proyecto";
+  return `${d}% al iniciar el proyecto y el balance (${Math.round((100 - d) * 100) / 100}%) a la entrega`;
+}
+
+/**
+ * Reemplaza los marcadores de los términos:
+ * {dias}, {meses}, {plazo} ("tres (3) meses"), {deposito} (% numérico) y
+ * {pagos_unicos} (texto que cambia según el depósito; con 0 % es "100% contra entrega del proyecto").
+ */
 export function interpolate(
   text: string,
   vars: { dias: number; meses: number; deposito: number },
@@ -71,7 +96,9 @@ export function interpolate(
   return text
     .replaceAll("{dias}", String(vars.dias))
     .replaceAll("{meses}", String(vars.meses))
-    .replaceAll("{deposito}", String(vars.deposito));
+    .replaceAll("{plazo}", plazoTexto(vars.meses))
+    .replaceAll("{deposito}", String(vars.deposito))
+    .replaceAll("{pagos_unicos}", pagosUnicosTexto(vars.deposito));
 }
 
 /** Nombre de archivo para la descarga: Cotizacion-SIG-2026-001-Empresa.pdf */

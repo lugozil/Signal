@@ -3,6 +3,7 @@
 
 import { DEFAULTS } from "./company";
 import { isIsoDate } from "./format";
+import { clampMargin } from "./margin";
 import type { Billing, Modalidad, Quote, QuoteLine, TermBlock, TermScope } from "./types";
 
 const MAX_LINES = 60;
@@ -46,12 +47,18 @@ export function sanitizeQuote(input: unknown): Quote | { error: string } {
       l.price === null || l.price === "" || l.price === undefined
         ? null
         : num(l.price, 0, 10_000_000, 0);
+    const cost =
+      l.cost === null || l.cost === "" || l.cost === undefined
+        ? undefined
+        : Math.round(num(l.cost, 0, 10_000_000, 0) * 100) / 100;
     lines.push({
       id: str(l.id, 40) || Math.random().toString(36).slice(2, 10),
       catalogId: str(l.catalogId, 60) || undefined,
       name,
       description: text(l.description, 1500),
       price: price === null ? null : Math.round(price * 100) / 100,
+      cost,
+      manualPrice: l.manualPrice === true && cost !== undefined ? true : undefined,
       billing,
       adsFee: l.adsFee === true ? true : undefined,
     });
@@ -86,6 +93,7 @@ export function sanitizeQuote(input: unknown): Quote | { error: string } {
     taxEnabled: o.taxEnabled === true,
     taxRate: num(o.taxRate, 0, 100, DEFAULTS.taxRate),
     depositRate: num(o.depositRate, 0, 100, DEFAULTS.depositRate),
+    margin: clampMargin(o.margin),
     notes: text(o.notes, 3000),
     terms,
   };

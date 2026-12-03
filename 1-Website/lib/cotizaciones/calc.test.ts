@@ -120,3 +120,32 @@ test("sin líneas: todo en cero", () => {
   assert.equal(t.total, 0);
   assert.equal(t.pendingPrices, 0);
 });
+
+test("desglose de pagos únicos: descuento, IVU y total (para el resumen del PDF)", () => {
+  const t = calcTotals({ ...base, discount: 100, taxEnabled: true, taxRate: 4 });
+  assert.equal(t.oneTimeDiscount, 100);
+  assert.equal(t.oneTimeTax, 26); // 4 % de (750 - 100)
+  assert.equal(t.oneTimeTotal, 676);
+  assert.equal(t.oneTimeTotal, t.deposit + t.balance);
+});
+
+test("descuento mayor que los pagos únicos: solo 750 cae en los pagos únicos", () => {
+  const t = calcTotals({ ...base, discount: 900 });
+  assert.equal(t.oneTimeDiscount, 750);
+  assert.equal(t.oneTimeTotal, 0);
+});
+
+test("depósito 0 %: al firmar solo va la 1.ª mensualidad y todo lo único queda para la entrega", () => {
+  const t = calcTotals({ ...base, depositRate: 0 });
+  assert.equal(t.deposit, 0);
+  assert.equal(t.balance, 750);
+  assert.equal(t.startPayment, 625);
+  assert.equal(t.firstMonth, 625);
+  assert.equal(t.total, 2625);
+});
+
+test("depósito 0 % en proyecto: todo a la entrega", () => {
+  const t = calcTotals({ ...base, modalidad: "proyecto", depositRate: 0 });
+  assert.equal(t.deposit, 0);
+  assert.equal(t.balance, 1375);
+});

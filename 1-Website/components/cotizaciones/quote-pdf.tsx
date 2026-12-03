@@ -19,8 +19,8 @@ import {
   ADS_NOTE,
   MODALIDAD_LABEL,
   NEXT_STEPS,
-  STEPS,
   TIMING_NOTE,
+  stepsFor,
 } from "@/lib/cotizaciones/copy";
 import {
   addDays,
@@ -250,36 +250,88 @@ function SumRow({
 
 function Summary({ q, t }: { q: Quote; t: Totals }) {
   const hasTax = t.taxRate > 0;
+  const hasDeposit = t.deposit > 0;
+  const monthsLabel = `${t.months} ${t.months === 1 ? "mes" : "meses"}`;
+  // Contrato con servicios recurrentes: el protagonista es la inversión mensual (sin total acumulado).
+  // Proyecto, o contrato sin recurrentes: resumen simple con el total de pagos únicos.
+  const showMonthly = t.isContract && t.monthlyWithTax > 0;
+  const showOneTime = t.oneTime > 0;
+  const oneTimeDetailed = t.oneTimeDiscount > 0 || (hasTax && t.oneTimeTax > 0);
+  // Descuento que sobra después de los pagos únicos y baja la 1.ª mensualidad.
+  const firstMonthDiffers = showMonthly && Math.abs(t.firstMonth - t.monthlyWithTax) >= 0.005;
+
+  const startNote = [
+    hasDeposit ? `Depósito del ${q.depositRate} % de pagos únicos` : null,
+    t.firstMonth > 0 ? "1.ª mensualidad (pago por adelantado)" : null,
+  ]
+    .filter(Boolean)
+    .join(" + ");
+
   return (
     <View wrap={false} style={{ marginTop: 20 }}>
       <Kicker>Resumen de inversión</Kicker>
       <View style={{ flexDirection: "row", gap: 14 }}>
         {/* Resumen económico */}
         <View style={{ flex: 1.15, backgroundColor: C.tint, borderRadius: 6, padding: 14 }}>
-          {t.isContract ? (
+          {showMonthly ? (
             <>
-              {t.oneTime > 0 && <SumRow label="Pagos únicos" value={formatMoney(t.oneTime)} />}
-              {t.monthly > 0 && (
-                <SumRow
-                  label={`Mensualidad × ${t.months} ${t.months === 1 ? "mes" : "meses"}`}
-                  note={`${formatMoney(t.monthly)} por mes`}
-                  value={formatMoney(t.recurringTotal)}
-                />
-              )}
+              {showOneTime &&
+                (oneTimeDetailed ? (
+                  <>
+                    <SumRow label="Pagos únicos" value={formatMoney(t.oneTime)} />
+                    {t.oneTimeDiscount > 0 && (
+                      <SumRow label="Descuento" value={`-${formatMoney(t.oneTimeDiscount)}`} />
+                    )}
+                    {hasTax && t.oneTimeTax > 0 && (
+                      <SumRow label={`IVU (${t.taxRate} %)`} value={formatMoney(t.oneTimeTax)} />
+                    )}
+                    <View style={{ height: 1, backgroundColor: C.line, marginVertical: 4 }} />
+                    <SumRow label="Total pagos únicos" value={formatMoney(t.oneTimeTotal)} strong />
+                  </>
+                ) : (
+                  <SumRow label="Pagos únicos" value={formatMoney(t.oneTime)} strong />
+                ))}
+
+              <View style={{ marginTop: showOneTime ? 8 : 0 }}>
+                {showOneTime && <View style={{ height: 1, backgroundColor: C.line, marginBottom: 10 }} />}
+                <Text style={{ ...s.mono, fontSize: 7, letterSpacing: 1.2, color: C.muted, textTransform: "uppercase" }}>
+                  Inversión mensual
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: 3 }}>
+                  <Text
+                    style={{ fontWeight: 800, fontSize: 24, lineHeight: 1.1, color: C.orangeText, letterSpacing: -0.5 }}
+                  >
+                    {formatMoney(t.monthlyWithTax)}
+                  </Text>
+                  <Text style={{ fontWeight: 600, fontSize: 9.5, color: C.gray, marginLeft: 4, marginBottom: 3 }}>
+                    / mes
+                  </Text>
+                </View>
+                {hasTax && (
+                  <Text style={{ fontSize: 7.5, color: C.muted }}>IVU ({t.taxRate} %) incluido</Text>
+                )}
+                {firstMonthDiffers && (
+                  <Text style={{ fontSize: 7.5, color: C.muted }}>
+                    1.ª mensualidad: {formatMoney(t.firstMonth)} (con descuento aplicado)
+                  </Text>
+                )}
+                <Text style={{ fontWeight: 600, fontSize: 8.5, color: C.ink, marginTop: 8 }}>
+                  Compromiso mínimo de contrato: {monthsLabel}.
+                </Text>
+              </View>
             </>
           ) : (
-            <SumRow label="Subtotal" value={formatMoney(t.subtotal)} />
+            <>
+              <SumRow label="Subtotal" value={formatMoney(t.subtotal)} />
+              {t.discount > 0 && <SumRow label="Descuento" value={`-${formatMoney(t.discount)}`} />}
+              {hasTax && <SumRow label={`IVU (${t.taxRate} %)`} value={formatMoney(t.tax)} />}
+              <View style={{ height: 1, backgroundColor: C.line, marginVertical: 6 }} />
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
+                <Text style={{ fontWeight: 700, fontSize: 9.5, color: C.ink }}>Total de la inversión</Text>
+                <Text style={{ fontWeight: 800, fontSize: 17, color: C.orangeText }}>{formatMoney(t.total)}</Text>
+              </View>
+            </>
           )}
-          {t.isContract && <SumRow label="Subtotal" value={formatMoney(t.subtotal)} />}
-          {t.discount > 0 && <SumRow label="Descuento" value={`-${formatMoney(t.discount)}`} />}
-          {hasTax && <SumRow label={`IVU (${t.taxRate} %)`} value={formatMoney(t.tax)} />}
-          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 6 }} />
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
-            <Text style={{ fontWeight: 700, fontSize: 9.5, color: C.ink }}>
-              {t.isContract ? `Total del contrato (${t.months} ${t.months === 1 ? "mes" : "meses"})` : "Total de la inversión"}
-            </Text>
-            <Text style={{ fontWeight: 800, fontSize: 17, color: C.orangeText }}>{formatMoney(t.total)}</Text>
-          </View>
         </View>
 
         {/* Calendario de pagos */}
@@ -290,33 +342,35 @@ function Summary({ q, t }: { q: Quote; t: Totals }) {
           {t.isContract ? (
             <>
               {t.startPayment > 0 && (
-                <SumRow
-                  label="Al firmar"
-                  note={
-                    t.oneTime > 0
-                      ? `Depósito del ${q.depositRate} % de pagos únicos + 1.ª mensualidad`
-                      : "1.ª mensualidad"
-                  }
-                  value={formatMoney(t.startPayment)}
-                />
+                <SumRow label="Al firmar" note={startNote} value={formatMoney(t.startPayment)} />
               )}
               {t.balance > 0 && (
-                <SumRow label="A la entrega" note="Balance de pagos únicos" value={formatMoney(t.balance)} />
+                <SumRow
+                  label="A la entrega"
+                  note={hasDeposit ? "Balance de pagos únicos" : "100 % de los pagos únicos"}
+                  value={formatMoney(t.balance)}
+                />
               )}
               {t.months > 1 && t.monthlyWithTax > 0 && (
                 <SumRow
-                  label={`Mensualidad (meses 2 a ${t.months})`}
-                  note="Por adelantado, cada mes"
+                  label={t.months === 2 ? "Mensualidad (mes 2)" : `Mensualidad (meses 2 a ${t.months})`}
+                  note="Pago por adelantado de la mensualidad, cada mes"
                   value={formatMoney(t.monthlyWithTax)}
                 />
               )}
             </>
           ) : (
             <>
-              {t.deposit > 0 && (
+              {hasDeposit && (
                 <SumRow label="Para iniciar" note={`Depósito del ${q.depositRate} %`} value={formatMoney(t.deposit)} />
               )}
-              {t.balance > 0 && <SumRow label="A la entrega" note="Balance final" value={formatMoney(t.balance)} />}
+              {t.balance > 0 && (
+                <SumRow
+                  label="A la entrega"
+                  note={hasDeposit ? "Balance final" : "Pago único contra entrega"}
+                  value={formatMoney(t.balance)}
+                />
+              )}
             </>
           )}
         </View>
@@ -325,8 +379,8 @@ function Summary({ q, t }: { q: Quote; t: Totals }) {
   );
 }
 
-function Steps({ modalidad }: { modalidad: Quote["modalidad"] }) {
-  const steps = STEPS[modalidad];
+function Steps({ modalidad, hasDeposit }: { modalidad: Quote["modalidad"]; hasDeposit: boolean }) {
+  const steps = stepsFor(modalidad, hasDeposit);
   return (
     <View wrap={false} style={s.section}>
       <Kicker>Cómo trabajamos</Kicker>
@@ -548,7 +602,7 @@ export function QuotePdf({ quote: q }: { quote: Quote }) {
           </View>
         ) : null}
 
-        <Steps modalidad={q.modalidad} />
+        <Steps modalidad={q.modalidad} hasDeposit={t.deposit > 0} />
 
         {/* Términos */}
         {terms.length > 0 && (

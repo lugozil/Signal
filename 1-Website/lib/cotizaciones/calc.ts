@@ -6,6 +6,8 @@
 //  - El descuento (USD fijo) se aplica al pago de inicio: primero a los pagos únicos y el
 //    sobrante a la primera mensualidad. Nunca supera U + M (contrato) ni U (proyecto).
 //  - El depósito (%) se aplica a los pagos únicos (ya con descuento). El balance se paga a la entrega.
+//  - Con depósito 0 %, todo el pago único va en el balance (a la entrega) y "al firmar" solo cobra
+//    la 1.ª mensualidad por adelantado.
 //  - IVU opcional: se aplica a cada pago. El total es la suma del calendario de pagos, de modo
 //    que lo que se cobra siempre cuadra con el total mostrado.
 
@@ -16,6 +18,12 @@ export interface Totals {
   months: number;
   /** Suma de pagos únicos. */
   oneTime: number;
+  /** Descuento que cae sobre los pagos únicos (el resto, si hay, baja la 1.ª mensualidad). */
+  oneTimeDiscount: number;
+  /** IVU de los pagos únicos (0 si el IVU está apagado). */
+  oneTimeTax: number;
+  /** Pagos únicos a cobrar: oneTime - descuento + IVU (= depósito + balance). */
+  oneTimeTotal: number;
   /** Suma de servicios recurrentes (por mes). */
   monthly: number;
   /** monthly x months. */
@@ -86,13 +94,17 @@ export function calcTotals(
   const firstMonthC = isContract ? withTax(firstMonthNetC) : 0;
   const monthlyTaxedC = isContract ? withTax(monthlyC) : 0;
 
-  const totalC = depositC + balanceC + firstMonthC + (isContract ? (months - 1) * monthlyTaxedC : 0);
+  const oneTimeTotalC = depositC + balanceC;
+  const totalC = oneTimeTotalC + firstMonthC + (isContract ? (months - 1) * monthlyTaxedC : 0);
   const netC = subtotalC - discountC;
 
   return {
     isContract,
     months,
     oneTime: dollars(oneTimeC),
+    oneTimeDiscount: dollars(Math.min(discountC, oneTimeC)),
+    oneTimeTax: dollars(oneTimeTotalC - oneTimeNetC),
+    oneTimeTotal: dollars(oneTimeTotalC),
     monthly: dollars(monthlyC),
     recurringTotal: dollars(recurringC),
     subtotal: dollars(subtotalC),

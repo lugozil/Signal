@@ -8,7 +8,10 @@
 //  - las páginas /privacy y /terms del sitio (confidencialidad, SMS/TCPA).
 // No se inventaron montos ni plazos que no estén en esas fuentes.
 //
-// Cada bloque es editable por cotización. Admite {dias}, {meses} y {deposito}.
+// Cada bloque es editable por cotización. Marcadores: {dias}, {meses}, {plazo} ("tres (3) meses"),
+// {deposito} (% numérico) y {pagos_unicos} (cambia solo según el depósito: con 0 % dice
+// "100% contra entrega del proyecto"). Stripe es el único método de pago (indicación de la dirección,
+// 2026-12-03); no mencionar ATH Móvil, transferencia ni cheque.
 
 import type { TermBlock } from "./types";
 
@@ -27,7 +30,7 @@ export function defaultTerms(): TermBlock[] {
       scope: "contrato",
       title: "Forma de pago",
       body:
-        "Pagos únicos: depósito del {deposito} % para iniciar y balance a la entrega. Servicios recurrentes: la mensualidad se factura por adelantado al inicio de cada mes. Aceptamos ATH Móvil, transferencia bancaria, cheque y tarjeta.",
+        "Pagos únicos: {pagos_unicos}. Servicios recurrentes: pago por adelantado al inicio de cada mes. Método de pago: Stripe es el único método de pago oficial; realiza el cobro automático recurrente de las mensualidades y procesa los pagos únicos.",
       enabled: true,
     },
     {
@@ -35,7 +38,7 @@ export function defaultTerms(): TermBlock[] {
       scope: "proyecto",
       title: "Forma de pago",
       body:
-        "Depósito del {deposito} % para iniciar el proyecto y balance a la entrega de los archivos finales. Aceptamos ATH Móvil, transferencia bancaria, cheque y tarjeta.",
+        "Pagos únicos: {pagos_unicos}. Método de pago: Stripe es el único método de pago oficial y procesa los pagos únicos.",
       enabled: true,
     },
     {
@@ -43,7 +46,7 @@ export function defaultTerms(): TermBlock[] {
       scope: "contrato",
       title: "Compromiso mínimo y renovación",
       body:
-        "Los servicios recurrentes se contratan por un mínimo de {meses} meses, el tiempo necesario para que Google y Meta completen su fase de aprendizaje y el costo por prospecto se estabilice. Al terminar el período se renueva por el mismo plazo o el que el cliente prefiera, con aviso previo por escrito.",
+        "Los servicios recurrentes se contratan por un mínimo de {plazo}, el tiempo necesario para que Google y Meta completen su fase de aprendizaje y el costo por prospecto se estabilice. Al terminar el período se renueva por el mismo plazo o el que el cliente prefiera, con aviso previo por escrito.",
       enabled: true,
     },
     {
@@ -51,7 +54,7 @@ export function defaultTerms(): TermBlock[] {
       scope: "contrato",
       title: "Cancelación",
       body:
-        "Si el contrato se cancela antes de cumplirse el período mínimo, se facturan los servicios prestados y el trabajo realizado hasta la fecha de cancelación. Los pagos ya facturados no son reembolsables.",
+        "El contrato tiene un compromiso mínimo de {plazo}. En caso de cancelación anticipada, antes de cumplir dicho período, se cobrará la totalidad de los {plazo} completos, sin importar la fecha en que se cancele. Los pagos ya facturados no son reembolsables.",
       enabled: true,
     },
     {

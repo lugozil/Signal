@@ -33,6 +33,19 @@ export const STEPS: Record<Modalidad, Step[]> = {
   ],
 };
 
+/** Pasos del PDF. En proyecto, con depósito 0 % no se habla de "pago inicial" ni de "balance". */
+export function stepsFor(modalidad: Modalidad, hasDeposit: boolean): Step[] {
+  const steps = STEPS[modalidad];
+  if (modalidad !== "proyecto" || hasDeposit) return steps;
+  return steps.map((st, i) =>
+    i === 0
+      ? { title: "Aprobación", detail: "Firma de la propuesta para reservar fecha de producción." }
+      : i === steps.length - 1
+        ? { title: "Entrega final", detail: "Archivos finales, cierre del proyecto y pago contra entrega." }
+        : st,
+  );
+}
+
 export const TIMING_NOTE =
   "Los tiempos pueden variar según accesos, aprobaciones y complejidad. El calendario se activa al contar con accesos y materiales completos.";
 

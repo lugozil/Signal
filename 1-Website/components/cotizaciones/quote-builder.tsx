@@ -6,6 +6,14 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { saveQuoteAction } from "@/app/cotizaciones/actions";
 import { calcTotals } from "@/lib/cotizaciones/calc";
 import { formatMoney, pdfFileName } from "@/lib/cotizaciones/format";
+import {
+  applyMargin,
+  calcProfit,
+  hasCost,
+  priceWithMargin,
+  publicQuote,
+  repriceLine,
+} from "@/lib/cotizaciones/margin";
 import type {
   CatalogCategory,
   CatalogItem,
@@ -16,11 +24,13 @@ import type {
   TermBlock,
 } from "@/lib/cotizaciones/types";
 import { LineEditor } from "./line-editor";
+import { MarginPanel } from "./margin-panel";
 import PdfPreview from "./pdf-preview";
 import { ServicePicker } from "./service-picker";
 import { Card, Field, Toggle, btnGhost, btnPrimary, inputCls } from "./ui";
 
-const DRAFT_KEY = "signal-cotizacion-borrador-v1";
+// v2: los borradores v1 traían precios de venta y términos anteriores al margen gerencial.
+const DRAFT_KEY = "signal-cotizacion-borrador-v2";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -101,6 +111,12 @@ export function QuoteBuilder({
   const [pending, startTransition] = useTransition();
 
   const totals = useMemo(() => calcTotals(quote), [quote]);
+  const margin = quote.margin ?? 0;
+  const profit = useMemo(() => calcProfit(quote, totals), [quote, totals]);
+  // El PDF solo recibe lo que ve el cliente (sin costos ni margen). Se reutiliza el mismo objeto
+  // mientras el contenido público no cambie, para no regenerar la vista previa por ajustes internos.
+  const publicJson = useMemo(() => JSON.stringify(publicQuote(quote)), [quote]);
+  const clientQuote = useMemo(() => JSON.parse(publicJson) as Quote, [publicJson]);
   const dirty = useMemo(() => JSON.stringify(quote) !== savedJson, [quote, savedJson]);
 
   // --- Borrador local (solo cotizaciones nuevas) --------------------------------------------
@@ -143,7 +159,31 @@ export function QuoteBuilder({
   const patchClient = (p: Partial<QuoteClient>) =>
     setQuote((q) => ({ ...q, client: { ...q.client, ...p } }));
   const patchLine = (id: string, p: Partial<QuoteLine>) =>
-    setQuote((q) => ({ ...q, lines: q.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) }));
+    setQuote((q) => ({
+      ...q,
+      lines: q.lines.map((l) => {
+        if (l.id !== id) return l;
+        let next: QuoteLine = { ...l, ...p };
+        if ("cost" in p && hasCost(next)) {
+          if (!hasCost(l) && l.price !== null) {
+            // Línea con precio escrito a mano que recibe costo por primera vez: se respeta ese precio.
+            next = { ...next, manualPrice: true };
+          } else if (!next.manualPrice) {
+            // Cambiar el costo recalcula el precio mientras no esté ajustado a mano.
+            next = { ...next, price: priceWithMargin(next.cost, q.margin ?? 0) };
+          }
+        }
+        return next;
+      }),
+    }));
+  /** Aplica el margen global a todos los servicios con costo interno (reemplaza los ajustes manuales). */
+  const applyGlobalMargin = (m: number) =>
+    setQuote((q) => ({ ...q, margin: m, lines: applyMargin(q.lines, m) }));
+  const resetLinePrice = (id: string) =>
+    setQuote((q) => ({
+      ...q,
+      lines: q.lines.map((l) => (l.id === id ? repriceLine(l, q.margin ?? 0) : l)),
+    }));
   const removeLine = (id: string) => setQuote((q) => ({ ...q, lines: q.lines.filter((l) => l.id !== id) }));
   const moveLine = (index: number, dir: -1 | 1) =>
     setQuote((q) => {
@@ -163,7 +203,9 @@ export function QuoteBuilder({
           catalogId: item.id,
           name: item.name,
           description: item.description,
-          price: item.price,
+          // El catálogo trae el costo interno; el precio al cliente ya lleva el margen vigente.
+          cost: item.cost,
+          price: item.cost === null ? null : priceWithMargin(item.cost, q.margin ?? 0),
           billing: item.billing,
           adsFee: item.adsFee,
         },
@@ -236,12 +278,15 @@ export function QuoteBuilder({
         <div className="flex flex-wrap items-center gap-4">
           <div className="text-right">
             <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-signal-mist-dim">
-              {totals.isContract ? `Contrato ${totals.months} meses` : "Total"}
+              {totals.isContract && totals.monthly > 0 ? "Inversión mensual" : "Total"}
             </p>
-            <p className="text-2xl font-bold leading-none tracking-tight">{formatMoney(totals.total)}</p>
+            <p className="text-2xl font-bold leading-none tracking-tight">
+              {formatMoney(totals.isContract && totals.monthly > 0 ? totals.monthlyWithTax : totals.total)}
+            </p>
             {totals.isContract && totals.monthly > 0 && (
               <p className="mt-1 text-[0.7rem] text-signal-mist-dim">
-                {formatMoney(totals.monthlyWithTax)}/mes · inicio {formatMoney(totals.startPayment)}
+                {totals.oneTimeTotal > 0 ? `+ ${formatMoney(totals.oneTimeTotal)} pagos únicos · ` : ""}
+                mínimo {totals.months} {totals.months === 1 ? "mes" : "meses"}
               </p>
             )}
           </div>
@@ -428,7 +473,13 @@ export function QuoteBuilder({
               </span>
             }
           >
-            <ServicePicker catalog={catalog} counts={counts} onAdd={addFromCatalog} onAddCustom={addCustom} />
+            <ServicePicker
+              catalog={catalog}
+              counts={counts}
+              margin={margin}
+              onAdd={addFromCatalog}
+              onAddCustom={addCustom}
+            />
 
             <div className="mt-6 border-t border-white/10 pt-5">
               <h3 className="text-sm font-semibold">En esta cotización</h3>
@@ -445,15 +496,26 @@ export function QuoteBuilder({
                       index={i}
                       total={quote.lines.length}
                       modalidad={quote.modalidad}
+                      margin={margin}
                       onChange={(p) => patchLine(line.id, p)}
                       onRemove={() => removeLine(line.id)}
                       onMove={(d) => moveLine(i, d)}
+                      onResetPrice={() => resetLinePrice(line.id)}
                     />
                   ))}
                 </ul>
               )}
             </div>
           </Card>
+
+          <MarginPanel
+            margin={margin}
+            onApply={applyGlobalMargin}
+            profit={profit}
+            isContract={totals.isContract}
+            months={totals.months}
+            lineCount={quote.lines.length}
+          />
 
           <Card step="Paso 4" title="Condiciones y textos">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -481,7 +543,7 @@ export function QuoteBuilder({
                   className={inputCls}
                 />
               </Field>
-              <Field label="Depósito para iniciar (%)" htmlFor="deposit" hint="Se calcula sobre los pagos únicos.">
+              <Field label="Depósito para iniciar (%)" htmlFor="deposit" hint="Sobre los pagos únicos. Con 0 % todo se cobra a la entrega.">
                 <input
                   id="deposit"
                   type="number"
@@ -577,8 +639,11 @@ export function QuoteBuilder({
             <p className="mb-4 text-xs leading-relaxed text-signal-mist">
               Desactive los bloques que no apliquen o edite su texto para esta cotización. Puede usar{" "}
               <code className="font-mono text-signal-orange">{"{dias}"}</code>,{" "}
-              <code className="font-mono text-signal-orange">{"{meses}"}</code> y{" "}
-              <code className="font-mono text-signal-orange">{"{deposito}"}</code>: se reemplazan por los valores de arriba.
+              <code className="font-mono text-signal-orange">{"{meses}"}</code>,{" "}
+              <code className="font-mono text-signal-orange">{"{plazo}"}</code> (“tres (3) meses”),{" "}
+              <code className="font-mono text-signal-orange">{"{deposito}"}</code> y{" "}
+              <code className="font-mono text-signal-orange">{"{pagos_unicos}"}</code> (cambia solo según el depósito):
+              se reemplazan por los valores de arriba.
             </p>
             <ul className="space-y-2">
               {visibleTerms.map((t) => (
@@ -639,7 +704,7 @@ export function QuoteBuilder({
 
         {/* ---------------- Vista previa ---------------- */}
         <div className="xl:sticky xl:top-20 xl:h-[calc(100vh-6.5rem)]">
-          <PdfPreview quote={quote} fileName={fileName} />
+          <PdfPreview quote={clientQuote} fileName={fileName} />
         </div>
       </div>
     </div>

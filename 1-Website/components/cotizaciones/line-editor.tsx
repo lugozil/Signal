@@ -1,5 +1,7 @@
 "use client";
 
+import { formatMoney } from "@/lib/cotizaciones/format";
+import { hasCost } from "@/lib/cotizaciones/margin";
 import type { Billing, Modalidad, QuoteLine } from "@/lib/cotizaciones/types";
 import { Field, btnGhost, inputCls } from "./ui";
 
@@ -8,19 +10,29 @@ export function LineEditor({
   index,
   total,
   modalidad,
+  margin,
   onChange,
   onRemove,
   onMove,
+  onResetPrice,
 }: {
   line: QuoteLine;
   index: number;
   total: number;
   modalidad: Modalidad;
+  /** Margen global vigente (%), solo para mostrar la referencia interna. */
+  margin: number;
   onChange: (patch: Partial<QuoteLine>) => void;
   onRemove: () => void;
   onMove: (direction: -1 | 1) => void;
+  /** Vuelve a calcular el precio con el margen global (descarta el ajuste manual). */
+  onResetPrice: () => void;
 }) {
   const id = `line-${line.id}`;
+  const cost = hasCost(line) ? line.cost : null;
+  const costed = cost !== null;
+  const gain = cost !== null && line.price !== null ? line.price - cost : null;
+  const gainPct = gain !== null && cost !== null && cost > 0 ? Math.round((gain / cost) * 1000) / 10 : null;
   const billingOptions: { value: Billing; label: string }[] = [
     { value: "unico", label: "Pago único" },
     { value: "mensual", label: "Mensual" },
@@ -40,7 +52,7 @@ export function LineEditor({
               className={inputCls}
             />
           </Field>
-          <Field label="Precio (USD)" htmlFor={`${id}-price`}>
+          <Field label="Precio al cliente (USD)" htmlFor={`${id}-price`}>
             <input
               id={`${id}-price`}
               type="number"
@@ -50,7 +62,11 @@ export function LineEditor({
               placeholder="A cotizar"
               value={line.price ?? ""}
               onChange={(e) =>
-                onChange({ price: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })
+                onChange({
+                  price: e.target.value === "" ? null : Math.max(0, Number(e.target.value)),
+                  // Con costo interno, escribir el precio lo fija a mano (el margen global ya no lo mueve).
+                  manualPrice: costed ? true : undefined,
+                })
               }
               className={inputCls}
             />
@@ -70,6 +86,51 @@ export function LineEditor({
               className={`${inputCls} resize-y leading-relaxed`}
             />
           </Field>
+
+          {/* Referencia interna: no sale en el PDF */}
+          <div className="rounded-xl border border-dashed border-white/15 px-3 py-2.5 sm:col-span-2">
+            <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+              <Field label="Costo interno (USD)" htmlFor={`${id}-cost`} className="w-36">
+                <input
+                  id={`${id}-cost`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  placeholder="Sin costo"
+                  value={line.cost ?? ""}
+                  onChange={(e) =>
+                    onChange({ cost: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })
+                  }
+                  className={`${inputCls} !py-2`}
+                />
+              </Field>
+              <p className="pb-2 text-xs text-signal-mist" aria-live="polite">
+                {gain === null ? (
+                  <span className="text-signal-mist-dim">
+                    {costed ? "Sin precio: no suma a la ganancia." : "Sin costo interno: el margen global no le aplica."}
+                  </span>
+                ) : (
+                  <>
+                    Ganancia{" "}
+                    <span className={`font-semibold ${gain < 0 ? "text-red-300" : "text-emerald-300"}`}>
+                      {formatMoney(gain)}
+                    </span>
+                    {gainPct !== null && <span className="text-signal-mist-dim"> ({gainPct}% sobre el costo)</span>}
+                    {line.manualPrice && <span className="text-signal-orange"> · precio ajustado a mano</span>}
+                  </>
+                )}
+              </p>
+              {costed && line.manualPrice && (
+                <button type="button" onClick={onResetPrice} className={`${btnGhost} mb-0.5`}>
+                  ↺ Volver a +{margin}%
+                </button>
+              )}
+              <span className="ml-auto pb-2 font-mono text-[0.6rem] uppercase tracking-wide text-signal-mist-dim">
+                Solo interno
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -33,7 +33,14 @@ export default async function CotizacionesLayout({ children }: { children: React
   const loggedIn = await isLoggedIn();
 
   return (
-    <html lang="es" data-scroll-behavior="smooth" className={`${poppins.variable} ${jetbrainsMono.variable}`}>
+    // suppressHydrationWarning: extensiones del navegador (p. ej. LanguageTool) añaden atributos a <html>
+    // antes de que React hidrate y disparaban un aviso de hidratación falso. Solo afecta a este elemento.
+    <html
+      lang="es"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+      className={`${poppins.variable} ${jetbrainsMono.variable}`}
+    >
       <body className="font-sans antialiased">
         <header className="sticky top-0 z-40 border-b border-white/5 bg-signal-dark/80 backdrop-blur-md">
           <nav className="mx-auto flex h-16 max-w-[88rem] items-center justify-between gap-4 px-4 sm:px-6">
