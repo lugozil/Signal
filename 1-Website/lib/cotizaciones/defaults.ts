@@ -23,6 +23,7 @@ export function newQuote(): Quote {
     taxRate: DEFAULTS.taxRate,
     depositRate: DEFAULTS.depositRate,
     margin: 0,
+    stripeFee: true,
     notes: "",
     terms: defaultTerms(),
   };
@@ -36,6 +37,8 @@ export function duplicateOf(source: StoredQuote): Quote {
     lines: source.lines.map((l) => ({ ...l, id: Math.random().toString(36).slice(2, 10) })),
     terms: source.terms.map((t) => ({ ...t })),
     client: { ...source.client },
+    // Una copia es una cotización nueva: lleva el fee de Stripe aunque el original fuera anterior a él.
+    stripeFee: true,
   };
   delete copy.number;
   delete copy.createdAt;

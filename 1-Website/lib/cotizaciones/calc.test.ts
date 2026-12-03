@@ -46,8 +46,9 @@ test("proyecto: todo cuenta como pago único y no hay mensualidades", () => {
   assert.equal(t.oneTime, 1375);
   assert.equal(t.monthly, 0);
   assert.equal(t.total, 1375);
-  assert.equal(t.deposit, 687.5);
-  assert.equal(t.balance, 687.5);
+  assert.equal(t.deposit, 688); // 687.5 redondea al entero
+  assert.equal(t.balance, 687);
+  assert.equal(t.deposit + t.balance, t.total);
   assert.equal(t.firstMonth, 0);
 });
 
@@ -77,7 +78,7 @@ test("descuento excesivo se acota a pagos únicos + primera mensualidad", () => 
   assert.equal(t.total, 1250);
 });
 
-test("IVU 4 %: reproduce la cotización de referencia (1,146.02 + 45.84 = 1,191.86)", () => {
+test("IVU 4 %: sin centavos (1,146.02 + 45.84 se redondea a 1,146 + 46 = 1,192)", () => {
   const t = calcTotals({
     modalidad: "proyecto",
     lines: [line(1146.02, "unico")],
@@ -87,10 +88,27 @@ test("IVU 4 %: reproduce la cotización de referencia (1,146.02 + 45.84 = 1,191.
     taxRate: 4,
     depositRate: 50,
   });
-  assert.equal(t.net, 1146.02);
-  assert.equal(t.tax, 45.84);
-  assert.equal(t.total, 1191.86);
-  assert.equal(Math.round((t.deposit + t.balance) * 100), Math.round(t.total * 100));
+  assert.equal(t.net, 1146);
+  assert.equal(t.tax, 46);
+  assert.equal(t.total, 1192);
+  assert.equal(t.deposit + t.balance, t.total);
+});
+
+test("todo monto sale en dólares enteros, aun con precios, descuento e IVU con decimales", () => {
+  const t = calcTotals({
+    modalidad: "contrato",
+    lines: [line(333.33, "unico"), line(99.5, "unico"), line(412.49, "mensual")],
+    months: 3,
+    discount: 17.6,
+    taxEnabled: true,
+    taxRate: 4,
+    depositRate: 33,
+  });
+  for (const [key, value] of Object.entries(t)) {
+    if (key === "taxRate" || typeof value !== "number") continue;
+    assert.ok(Number.isInteger(value), `${key} = ${value} no es entero`);
+  }
+  assert.equal(t.deposit + t.balance + t.firstMonth + (t.months - 1) * t.monthlyWithTax, t.total);
 });
 
 test("IVU en contrato: el total es la suma del calendario de pagos", () => {

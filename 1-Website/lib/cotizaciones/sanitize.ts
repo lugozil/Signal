@@ -50,13 +50,13 @@ export function sanitizeQuote(input: unknown): Quote | { error: string } {
     const cost =
       l.cost === null || l.cost === "" || l.cost === undefined
         ? undefined
-        : Math.round(num(l.cost, 0, 10_000_000, 0) * 100) / 100;
+        : Math.round(num(l.cost, 0, 10_000_000, 0));
     lines.push({
       id: str(l.id, 40) || Math.random().toString(36).slice(2, 10),
       catalogId: str(l.catalogId, 60) || undefined,
       name,
       description: text(l.description, 1500),
-      price: price === null ? null : Math.round(price * 100) / 100,
+      price: price === null ? null : Math.round(price),
       cost,
       manualPrice: l.manualPrice === true && cost !== undefined ? true : undefined,
       billing,
@@ -89,11 +89,12 @@ export function sanitizeQuote(input: unknown): Quote | { error: string } {
     objective: text(o.objective, 3000),
     lines,
     months: Math.round(num(o.months, 1, 60, DEFAULTS.months)),
-    discount: Math.round(num(o.discount, 0, 10_000_000, 0) * 100) / 100,
+    discount: Math.round(num(o.discount, 0, 10_000_000, 0)),
     taxEnabled: o.taxEnabled === true,
     taxRate: num(o.taxRate, 0, 100, DEFAULTS.taxRate),
     depositRate: num(o.depositRate, 0, 100, DEFAULTS.depositRate),
     margin: clampMargin(o.margin),
+    stripeFee: o.stripeFee === true ? true : undefined,
     notes: text(o.notes, 3000),
     terms,
   };

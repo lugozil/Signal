@@ -53,6 +53,10 @@ export const NEXT_STEPS =
   "Una vez aprobada esta propuesta, procederemos con la firma y la recolección de accesos e información clave " +
   "para iniciar en los primeros 3 a 5 días hábiles.";
 
+/** Cierre del acuerdo: va siempre al final de los términos, no es editable por cotización. */
+export const PAYMENT_AUTH_NOTE =
+  "Se le adjunta al presente acuerdo formato de autorización de pago como parte integral del mismo.";
+
 export const ADS_NOTE =
   "La inversión publicitaria (pauta) no está incluida: se paga directamente a las plataformas (Meta, Google). " +
   "Los montos se definen con usted antes de activar las campañas.";

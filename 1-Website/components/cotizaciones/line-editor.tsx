@@ -11,6 +11,8 @@ export function LineEditor({
   total,
   modalidad,
   margin,
+  pdfPrice,
+  feeEnabled,
   onChange,
   onRemove,
   onMove,
@@ -22,6 +24,10 @@ export function LineEditor({
   modalidad: Modalidad;
   /** Margen global vigente (%), solo para mostrar la referencia interna. */
   margin: number;
+  /** Precio de esta línea tal como sale en el PDF (con el fee de Stripe ya absorbido). */
+  pdfPrice: number | null;
+  /** La cotización suma el fee de Stripe a los precios del PDF. */
+  feeEnabled: boolean;
   onChange: (patch: Partial<QuoteLine>) => void;
   onRemove: () => void;
   onMove: (direction: -1 | 1) => void;
@@ -29,21 +35,22 @@ export function LineEditor({
   onResetPrice: () => void;
 }) {
   const id = `line-${line.id}`;
-  const cost = hasCost(line) ? line.cost : null;
-  const costed = cost !== null;
-  const gain = cost !== null && line.price !== null ? line.price - cost : null;
-  const gainPct = gain !== null && cost !== null && cost > 0 ? Math.round((gain / cost) * 1000) / 10 : null;
+  const base = hasCost(line) ? line.cost : null;
+  const gain = base !== null && line.price !== null ? line.price - base : null;
+  const gainPct = gain !== null && base !== null && base > 0 ? Math.round((gain / base) * 1000) / 10 : null;
   const billingOptions: { value: Billing; label: string }[] = [
     { value: "unico", label: "Pago único" },
     { value: "mensual", label: "Mensual" },
   ];
+  // Montos siempre en dólares enteros.
+  const toWhole = (raw: string): number | null => (raw === "" ? null : Math.max(0, Math.round(Number(raw)) || 0));
 
   return (
     <li className="rounded-xl border border-white/10 bg-signal-graphite p-4">
       <div className="flex items-start gap-3">
         <span className="mt-2 font-mono text-xs text-signal-orange">{String(index + 1).padStart(2, "0")}</span>
-        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
-          <Field label="Servicio" htmlFor={`${id}-name`}>
+        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+          <Field label="Servicio" htmlFor={`${id}-name`} className="sm:col-span-2">
             <input
               id={`${id}-name`}
               value={line.name}
@@ -52,25 +59,54 @@ export function LineEditor({
               className={inputCls}
             />
           </Field>
-          <Field label="Precio al cliente (USD)" htmlFor={`${id}-price`}>
+
+          {/* Tarifa base: es la base de todo cálculo de esta línea; interna, no sale en el PDF */}
+          <Field
+            label="Tarifa base (USD) · interno"
+            htmlFor={`${id}-cost`}
+            className="print:hidden"
+            hint="Parte del catálogo; si la edita, esta pasa a ser la base de los botones de margen."
+          >
+            <input
+              id={`${id}-cost`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step="1"
+              placeholder="A cotizar"
+              value={line.cost ?? ""}
+              onChange={(e) => onChange({ cost: toWhole(e.target.value) })}
+              className={inputCls}
+            />
+          </Field>
+          <Field
+            label="Precio con margen (USD)"
+            htmlFor={`${id}-price`}
+            hint={
+              line.manualPrice
+                ? "Ajustado a mano: el próximo margen global lo vuelve a calcular."
+                : `Tarifa base + ${margin}%. Puede ajustarlo a mano.`
+            }
+          >
             <input
               id={`${id}-price`}
               type="number"
-              inputMode="decimal"
+              inputMode="numeric"
               min={0}
-              step="0.01"
+              step="1"
               placeholder="A cotizar"
               value={line.price ?? ""}
               onChange={(e) =>
                 onChange({
-                  price: e.target.value === "" ? null : Math.max(0, Number(e.target.value)),
-                  // Con costo interno, escribir el precio lo fija a mano (el margen global ya no lo mueve).
-                  manualPrice: costed ? true : undefined,
+                  price: toWhole(e.target.value),
+                  // Con tarifa base, escribir el precio lo fija a mano (hasta el próximo margen global).
+                  manualPrice: base !== null ? true : undefined,
                 })
               }
               className={inputCls}
             />
           </Field>
+
           <Field
             label="Descripción"
             htmlFor={`${id}-desc`}
@@ -87,28 +123,15 @@ export function LineEditor({
             />
           </Field>
 
-          {/* Referencia interna: no sale en el PDF */}
-          <div className="rounded-xl border border-dashed border-white/15 px-3 py-2.5 sm:col-span-2">
-            <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
-              <Field label="Costo interno (USD)" htmlFor={`${id}-cost`} className="w-36">
-                <input
-                  id={`${id}-cost`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  placeholder="Sin costo"
-                  value={line.cost ?? ""}
-                  onChange={(e) =>
-                    onChange({ cost: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })
-                  }
-                  className={`${inputCls} !py-2`}
-                />
-              </Field>
-              <p className="pb-2 text-xs text-signal-mist" aria-live="polite">
+          {/* Referencia interna: no sale en el PDF ni en la impresión */}
+          <div className="rounded-xl border border-dashed border-white/15 px-3 py-2.5 sm:col-span-2 print:hidden">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <p className="text-xs text-signal-mist" aria-live="polite">
                 {gain === null ? (
                   <span className="text-signal-mist-dim">
-                    {costed ? "Sin precio: no suma a la ganancia." : "Sin costo interno: el margen global no le aplica."}
+                    {line.price === null
+                      ? "Sin precio: no suma a la ganancia."
+                      : "Sin tarifa base: al elegir un margen, el precio actual pasa a ser la base."}
                   </span>
                 ) : (
                   <>
@@ -116,17 +139,23 @@ export function LineEditor({
                     <span className={`font-semibold ${gain < 0 ? "text-red-300" : "text-emerald-300"}`}>
                       {formatMoney(gain)}
                     </span>
-                    {gainPct !== null && <span className="text-signal-mist-dim"> ({gainPct}% sobre el costo)</span>}
-                    {line.manualPrice && <span className="text-signal-orange"> · precio ajustado a mano</span>}
+                    {gainPct !== null && <span className="text-signal-mist-dim"> ({gainPct}% sobre la base)</span>}
                   </>
                 )}
               </p>
-              {costed && line.manualPrice && (
-                <button type="button" onClick={onResetPrice} className={`${btnGhost} mb-0.5`}>
+              {line.price !== null && (
+                <p className="text-xs text-signal-mist">
+                  En el PDF{" "}
+                  <span className="font-semibold text-signal-paper">{pdfPrice === null ? "—" : formatMoney(pdfPrice)}</span>
+                  {feeEnabled && <span className="text-signal-mist-dim"> (incluye fee de Stripe)</span>}
+                </p>
+              )}
+              {base !== null && line.manualPrice && (
+                <button type="button" onClick={onResetPrice} className={btnGhost}>
                   ↺ Volver a +{margin}%
                 </button>
               )}
-              <span className="ml-auto pb-2 font-mono text-[0.6rem] uppercase tracking-wide text-signal-mist-dim">
+              <span className="ml-auto font-mono text-[0.6rem] uppercase tracking-wide text-signal-mist-dim">
                 Solo interno
               </span>
             </div>

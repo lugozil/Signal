@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatMoneyShort } from "@/lib/cotizaciones/format";
+import { formatMoney } from "@/lib/cotizaciones/format";
 import { priceWithMargin } from "@/lib/cotizaciones/margin";
 import type { CatalogCategory, CatalogItem } from "@/lib/cotizaciones/types";
 import { btnGhost } from "./ui";
@@ -69,7 +69,7 @@ export function ServicePicker({
                   <h3 className="text-sm font-semibold leading-snug">{item.name}</h3>
                   <span className="shrink-0 text-right">
                     <span className="block text-sm font-bold">
-                      {item.cost === null ? "A cotizar" : formatMoneyShort(priceWithMargin(item.cost, margin))}
+                      {item.cost === null ? "A cotizar" : formatMoney(priceWithMargin(item.cost, margin))}
                     </span>
                     <span className="block font-mono text-[0.6rem] uppercase tracking-wide text-signal-mist-dim">
                       {item.billing === "mensual" ? "por mes" : "pago único"}
@@ -79,7 +79,7 @@ export function ServicePicker({
                 <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-signal-mist">{item.description}</p>
                 <div className="mt-3 flex items-center justify-between gap-2 pt-1">
                   <span className="font-mono text-[0.65rem] uppercase tracking-wide text-signal-mist-dim">
-                    {item.cost !== null && `Costo ${formatMoneyShort(item.cost)}`}
+                    {item.cost !== null && `Base ${formatMoney(item.cost)}`}
                     {item.cost !== null && (item.tag || item.adsFee) && " · "}
                     {item.tag ?? (item.adsFee ? "Pauta aparte" : "")}
                   </span>

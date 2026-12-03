@@ -19,6 +19,7 @@ import {
   ADS_NOTE,
   MODALIDAD_LABEL,
   NEXT_STEPS,
+  PAYMENT_AUTH_NOTE,
   TIMING_NOTE,
   stepsFor,
 } from "@/lib/cotizaciones/copy";
@@ -26,7 +27,6 @@ import {
   addDays,
   formatDateLong,
   formatMoney,
-  formatMoneyShort,
   interpolate,
 } from "@/lib/cotizaciones/format";
 import type { Quote, QuoteLine } from "@/lib/cotizaciones/types";
@@ -182,7 +182,7 @@ function LineRow({ line, isContract }: { line: QuoteLine; isContract: boolean })
       </View>
       <View style={{ width: 92, alignItems: "flex-end" }}>
         <Text style={{ fontWeight: 700, fontSize: 11, color: line.price === null ? C.muted : C.ink }}>
-          {line.price === null ? "A cotizar" : formatMoneyShort(line.price)}
+          {line.price === null ? "A cotizar" : formatMoney(line.price)}
         </Text>
         <Text style={{ ...s.mono, fontSize: 6.5, letterSpacing: 0.8, color: C.muted, textTransform: "uppercase", marginTop: 1 }}>
           {recurring ? "por mes" : "pago único"}
@@ -258,7 +258,7 @@ function Summary({ q, t }: { q: Quote; t: Totals }) {
   const showOneTime = t.oneTime > 0;
   const oneTimeDetailed = t.oneTimeDiscount > 0 || (hasTax && t.oneTimeTax > 0);
   // Descuento que sobra después de los pagos únicos y baja la 1.ª mensualidad.
-  const firstMonthDiffers = showMonthly && Math.abs(t.firstMonth - t.monthlyWithTax) >= 0.005;
+  const firstMonthDiffers = showMonthly && t.firstMonth !== t.monthlyWithTax;
 
   const startNote = [
     hasDeposit ? `Depósito del ${q.depositRate} % de pagos únicos` : null,
@@ -622,6 +622,22 @@ export function QuotePdf({ quote: q }: { quote: Quote }) {
             ))}
           </View>
         )}
+
+        {/* Disclaimer de cierre: autorización de pago como parte del acuerdo */}
+        <View
+          wrap={false}
+          style={{
+            marginTop: 6,
+            backgroundColor: C.orangeTint,
+            borderLeftWidth: 2.5,
+            borderLeftColor: C.orange,
+            borderRadius: 4,
+            paddingVertical: 9,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Text style={{ fontWeight: 600, fontSize: 9, color: C.ink, lineHeight: 1.45 }}>{PAYMENT_AUTH_NOTE}</Text>
+        </View>
 
         {/* Aceptación */}
         <View wrap={false} style={{ marginTop: 18 }}>

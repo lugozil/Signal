@@ -4,6 +4,7 @@ import { listQuotes } from "@/lib/cotizaciones/store";
 import { calcTotals } from "@/lib/cotizaciones/calc";
 import { MODALIDAD_LABEL } from "@/lib/cotizaciones/copy";
 import { formatDateLong, formatMoney } from "@/lib/cotizaciones/format";
+import { publicQuote } from "@/lib/cotizaciones/margin";
 import { duplicateQuoteAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +75,8 @@ export default async function CotizacionesPage({
       ) : (
         <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((r) => {
-            const t = calcTotals(r);
+            // Los montos del historial son los del PDF del cliente (con el fee de Stripe ya absorbido).
+            const t = calcTotals(publicQuote(r));
             return (
               <li key={r.number} className="bento-card flex flex-col p-5">
                 <div className="flex items-start justify-between gap-3">

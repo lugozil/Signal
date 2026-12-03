@@ -12,15 +12,19 @@ export interface QuoteLine {
   catalogId?: string;
   name: string;
   description: string;
-  /** Precio al cliente (es el que sale en el PDF). null = "A cotizar". */
+  /**
+   * Precio con margen (USD enteros). En el PDF sale este precio más el fee de Stripe cuando la
+   * cotización lo lleva (ver `stripeFee`). null = "A cotizar".
+   */
   price: number | null;
   /**
-   * Costo interno (USD). SOLO USO INTERNO: nunca sale en el PDF. Si existe y el precio no se
-   * ajustó a mano, el precio = costo x (1 + margen). Ausente en líneas personalizadas y en
-   * cotizaciones guardadas antes del margen gerencial.
+   * Tarifa base / costo interno (USD enteros). SOLO USO INTERNO: nunca sale en el PDF. Arranca con
+   * el valor del catálogo y es editable por línea; es la base de todo recálculo:
+   * precio = tarifa base x (1 + margen). Ausente en líneas personalizadas y en cotizaciones
+   * anteriores al margen gerencial (al aplicar un margen, su precio actual pasa a ser la base).
    */
   cost?: number | null;
-  /** El precio se escribió a mano: los cambios de margen no lo recalculan solos. */
+  /** El precio con margen se escribió a mano (ajuste puntual); lo reemplaza el próximo margen global. */
   manualPrice?: boolean;
   billing: Billing;
   /** Servicio de pauta: añade la nota "inversión publicitaria no incluida". */
@@ -76,6 +80,11 @@ export interface Quote {
    * Ausente en cotizaciones guardadas antes del margen (se lee como 0).
    */
   margin?: number;
+  /**
+   * Suma el fee de Stripe (+7 %) a los precios del PDF, sin mencionarlo. SOLO USO INTERNO. Activo en las
+   * cotizaciones nuevas; ausente en las anteriores, para que reabrirlas no cambie lo ya enviado.
+   */
+  stripeFee?: boolean;
   notes: string;
   terms: TermBlock[];
 }

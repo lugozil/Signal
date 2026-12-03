@@ -5,24 +5,10 @@ const MONTHS = [
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 ];
 
-/** $1,250.00 — siempre con centavos (resúmenes y totales). */
+/** $1,250 — siempre en dólares enteros, sin centavos (todo monto de la app se redondea al entero). */
 export function formatMoney(n: number): string {
-  return (
-    "$" +
-    n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  );
-}
-
-/** $1,250 o $1,250.50 — sin centavos cuando el monto es entero (precios de línea). */
-export function formatMoneyShort(n: number): string {
-  const whole = Math.abs(n - Math.round(n)) < 0.005;
-  return (
-    "$" +
-    n.toLocaleString("en-US", {
-      minimumFractionDigits: whole ? 0 : 2,
-      maximumFractionDigits: 2,
-    })
-  );
+  const v = Math.round(Number.isFinite(n) ? n : 0);
+  return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;

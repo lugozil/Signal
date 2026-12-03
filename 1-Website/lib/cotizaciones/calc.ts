@@ -1,5 +1,6 @@
 // Cálculo de totales de una cotización. Código puro, sin dependencias: lo usan el
-// formulario, el PDF y las pruebas (calc.test.ts). Internamente todo va en centavos.
+// formulario, el PDF y las pruebas (calc.test.ts). Todo va en dólares enteros: cada monto
+// (línea, descuento, depósito, IVU) se redondea al entero más cercano, sin centavos.
 //
 // Reglas:
 //  - Contrato: pagos únicos (U) + mensualidad (M) x meses. Proyecto: todo cuenta como único.
@@ -51,9 +52,8 @@ export interface Totals {
   pendingPrices: number;
 }
 
-const toCents = (n: number | null | undefined) => Math.round((Number.isFinite(n) ? (n as number) : 0) * 100);
+const whole = (n: number | null | undefined) => Math.round(Number.isFinite(n) ? (n as number) : 0);
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-const dollars = (cents: number) => cents / 100;
 
 export function calcTotals(
   q: Pick<
@@ -64,60 +64,60 @@ export function calcTotals(
   const isContract = q.modalidad === "contrato";
   const months = isContract ? clamp(Math.trunc(q.months) || 1, 1, 60) : 1;
 
-  let oneTimeC = 0;
-  let monthlyC = 0;
+  let oneTime = 0;
+  let monthly = 0;
   let pendingPrices = 0;
   for (const line of q.lines) {
     if (line.price === null || !Number.isFinite(line.price)) pendingPrices += 1;
-    const c = toCents(line.price);
-    if (isContract && line.billing === "mensual") monthlyC += c;
-    else oneTimeC += c;
+    const price = whole(line.price);
+    if (isContract && line.billing === "mensual") monthly += price;
+    else oneTime += price;
   }
 
-  const recurringC = monthlyC * months;
-  const subtotalC = oneTimeC + recurringC;
+  const recurring = monthly * months;
+  const subtotal = oneTime + recurring;
 
-  const discountC = clamp(toCents(q.discount), 0, oneTimeC + monthlyC);
-  const oneTimeNetC = Math.max(0, oneTimeC - discountC);
-  const excessC = Math.max(0, discountC - oneTimeC);
-  const firstMonthNetC = monthlyC - excessC;
+  const discount = clamp(whole(q.discount), 0, oneTime + monthly);
+  const oneTimeNet = Math.max(0, oneTime - discount);
+  const excess = Math.max(0, discount - oneTime);
+  const firstMonthNet = monthly - excess;
 
   const rate = q.taxEnabled ? clamp(Number(q.taxRate) || 0, 0, 100) / 100 : 0;
-  const withTax = (c: number) => Math.round(c * (1 + rate));
+  const withTax = (n: number) => Math.round(n * (1 + rate));
 
   const depositRate = clamp(Number(q.depositRate) || 0, 0, 100) / 100;
-  const depositNetC = Math.round(oneTimeNetC * depositRate);
-  const balanceNetC = oneTimeNetC - depositNetC;
+  const depositNet = Math.round(oneTimeNet * depositRate);
+  const balanceNet = oneTimeNet - depositNet;
 
-  const depositC = withTax(depositNetC);
-  const balanceC = withTax(balanceNetC);
-  const firstMonthC = isContract ? withTax(firstMonthNetC) : 0;
-  const monthlyTaxedC = isContract ? withTax(monthlyC) : 0;
+  const deposit = withTax(depositNet);
+  const balance = withTax(balanceNet);
+  const firstMonth = isContract ? withTax(firstMonthNet) : 0;
+  const monthlyTaxed = isContract ? withTax(monthly) : 0;
 
-  const oneTimeTotalC = depositC + balanceC;
-  const totalC = oneTimeTotalC + firstMonthC + (isContract ? (months - 1) * monthlyTaxedC : 0);
-  const netC = subtotalC - discountC;
+  const oneTimeTotal = deposit + balance;
+  const total = oneTimeTotal + firstMonth + (isContract ? (months - 1) * monthlyTaxed : 0);
+  const net = subtotal - discount;
 
   return {
     isContract,
     months,
-    oneTime: dollars(oneTimeC),
-    oneTimeDiscount: dollars(Math.min(discountC, oneTimeC)),
-    oneTimeTax: dollars(oneTimeTotalC - oneTimeNetC),
-    oneTimeTotal: dollars(oneTimeTotalC),
-    monthly: dollars(monthlyC),
-    recurringTotal: dollars(recurringC),
-    subtotal: dollars(subtotalC),
-    discount: dollars(discountC),
-    net: dollars(netC),
+    oneTime,
+    oneTimeDiscount: Math.min(discount, oneTime),
+    oneTimeTax: oneTimeTotal - oneTimeNet,
+    oneTimeTotal,
+    monthly,
+    recurringTotal: recurring,
+    subtotal,
+    discount,
+    net,
     taxRate: rate * 100,
-    tax: dollars(totalC - netC),
-    total: dollars(totalC),
-    deposit: dollars(depositC),
-    balance: dollars(balanceC),
-    firstMonth: dollars(firstMonthC),
-    monthlyWithTax: dollars(monthlyTaxedC),
-    startPayment: dollars(depositC + firstMonthC),
+    tax: total - net,
+    total,
+    deposit,
+    balance,
+    firstMonth,
+    monthlyWithTax: monthlyTaxed,
+    startPayment: deposit + firstMonth,
     pendingPrices,
   };
 }

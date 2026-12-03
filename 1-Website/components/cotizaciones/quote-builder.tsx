@@ -8,12 +8,17 @@ import { calcTotals } from "@/lib/cotizaciones/calc";
 import { formatMoney, pdfFileName } from "@/lib/cotizaciones/format";
 import {
   applyMargin,
+  applyStripeFee,
+  calcFeeBreakdown,
   calcProfit,
-  hasCost,
+  needsUpgrade,
+  patchLine as patchLineWith,
   priceWithMargin,
   publicQuote,
   repriceLine,
+  upgradeQuote,
 } from "@/lib/cotizaciones/margin";
+import { defaultTerms } from "@/lib/cotizaciones/terms";
 import type {
   CatalogCategory,
   CatalogItem,
@@ -110,13 +115,24 @@ export function QuoteBuilder({
   );
   const [pending, startTransition] = useTransition();
 
-  const totals = useMemo(() => calcTotals(quote), [quote]);
+  // Totales internos: precios con margen, sin el fee de Stripe (base de la ganancia).
+  const internalTotals = useMemo(() => calcTotals(quote), [quote]);
   const margin = quote.margin ?? 0;
-  const profit = useMemo(() => calcProfit(quote, totals), [quote, totals]);
-  // El PDF solo recibe lo que ve el cliente (sin costos ni margen). Se reutiliza el mismo objeto
-  // mientras el contenido público no cambie, para no regenerar la vista previa por ajustes internos.
+  const profit = useMemo(() => calcProfit(quote, internalTotals), [quote, internalTotals]);
+  const feeBreakdown = useMemo(() => calcFeeBreakdown(quote), [quote]);
+  // Precio de cada línea tal como saldrá en el PDF (con el fee de Stripe ya absorbido), solo para el editor.
+  const pdfPrices = useMemo(() => {
+    const map: Record<string, number | null> = {};
+    for (const l of quote.stripeFee ? applyStripeFee(quote) : quote.lines) map[l.id] = l.price;
+    return map;
+  }, [quote]);
+  // El PDF solo recibe lo que ve el cliente (sin tarifa base, margen ni fee, que ya va dentro de los
+  // precios). Se reutiliza el mismo objeto mientras el contenido público no cambie, para no regenerar
+  // la vista previa por ajustes internos.
   const publicJson = useMemo(() => JSON.stringify(publicQuote(quote)), [quote]);
   const clientQuote = useMemo(() => JSON.parse(publicJson) as Quote, [publicJson]);
+  // Totales del cliente: son los que imprime el PDF (los de la barra superior).
+  const totals = useMemo(() => calcTotals(clientQuote), [clientQuote]);
   const dirty = useMemo(() => JSON.stringify(quote) !== savedJson, [quote, savedJson]);
 
   // --- Borrador local (solo cotizaciones nuevas) --------------------------------------------
@@ -161,22 +177,21 @@ export function QuoteBuilder({
   const patchLine = (id: string, p: Partial<QuoteLine>) =>
     setQuote((q) => ({
       ...q,
-      lines: q.lines.map((l) => {
-        if (l.id !== id) return l;
-        let next: QuoteLine = { ...l, ...p };
-        if ("cost" in p && hasCost(next)) {
-          if (!hasCost(l) && l.price !== null) {
-            // Línea con precio escrito a mano que recibe costo por primera vez: se respeta ese precio.
-            next = { ...next, manualPrice: true };
-          } else if (!next.manualPrice) {
-            // Cambiar el costo recalcula el precio mientras no esté ajustado a mano.
-            next = { ...next, price: priceWithMargin(next.cost, q.margin ?? 0) };
-          }
-        }
-        return next;
-      }),
+      lines: q.lines.map((l) => (l.id === id ? patchLineWith(l, p, q.margin ?? 0) : l)),
     }));
-  /** Aplica el margen global a todos los servicios con costo interno (reemplaza los ajustes manuales). */
+  /** Pasa una cotización guardada con la versión anterior a las reglas vigentes (no se guarda hasta pulsar Guardar). */
+  const upgradeToCurrent = () => {
+    const { quote: upgraded, summary } = upgradeQuote(quote, catalog, defaultTerms());
+    setQuote(upgraded);
+    setNotice(
+      `Cotización actualizada: ${summary.fromCatalog} ${summary.fromCatalog === 1 ? "servicio tomó" : "servicios tomaron"} la tarifa base nueva del catálogo` +
+        (summary.kept > 0
+          ? `, ${summary.kept} se ${summary.kept === 1 ? "conservó" : "conservaron"} tal cual (personalizados: su precio actual será la base al elegir un margen)`
+          : "") +
+        `; los términos son los vigentes y el fee de Stripe está activo. Ahora elija el margen (+40, +50…) y pulse Guardar cambios.`,
+    );
+  };
+  /** Aplica el margen global a la tarifa base actual de cada servicio (reemplaza los ajustes manuales). */
   const applyGlobalMargin = (m: number) =>
     setQuote((q) => ({ ...q, margin: m, lines: applyMargin(q.lines, m) }));
   const resetLinePrice = (id: string) =>
@@ -203,7 +218,7 @@ export function QuoteBuilder({
           catalogId: item.id,
           name: item.name,
           description: item.description,
-          // El catálogo trae el costo interno; el precio al cliente ya lleva el margen vigente.
+          // El catálogo trae la tarifa base inicial (editable); el precio ya lleva el margen vigente.
           cost: item.cost,
           price: item.cost === null ? null : priceWithMargin(item.cost, q.margin ?? 0),
           billing: item.billing,
@@ -318,6 +333,24 @@ export function QuoteBuilder({
         <p role="alert" className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {error}
         </p>
+      )}
+      {needsUpgrade(quote) && (
+        <section
+          aria-label="Cotización de la versión anterior"
+          className="mb-4 rounded-xl border border-signal-orange/40 bg-signal-orange/10 px-4 py-4 print:hidden"
+        >
+          <p className="text-sm font-semibold text-signal-paper">Esta cotización se guardó con la versión anterior</p>
+          <p className="mt-1 text-xs leading-relaxed text-signal-mist">
+            Conserva los precios de venta viejos, sin tarifa base ni fee, y los términos anteriores. Al actualizarla, los
+            servicios del catálogo toman la <strong className="font-semibold text-signal-paper">tarifa base nueva</strong> (con el
+            margen de la cotización, hoy {margin}%), se restauran los <strong className="font-semibold text-signal-paper">términos
+            vigentes</strong> y se activa el fee de Stripe. Se conservan cliente, textos, descripciones y servicios
+            personalizados. No cambia nada hasta que pulse <em>Guardar cambios</em>.
+          </p>
+          <button type="button" onClick={upgradeToCurrent} className={`${btnPrimary} mt-3 !min-h-10 !px-5`}>
+            Actualizar a la versión nueva
+          </button>
+        </section>
       )}
       {totals.pendingPrices > 0 && (
         <p className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
@@ -497,6 +530,8 @@ export function QuoteBuilder({
                       total={quote.lines.length}
                       modalidad={quote.modalidad}
                       margin={margin}
+                      pdfPrice={pdfPrices[line.id] ?? null}
+                      feeEnabled={quote.stripeFee === true}
                       onChange={(p) => patchLine(line.id, p)}
                       onRemove={() => removeLine(line.id)}
                       onMove={(d) => moveLine(i, d)}
@@ -512,8 +547,10 @@ export function QuoteBuilder({
             margin={margin}
             onApply={applyGlobalMargin}
             profit={profit}
-            isContract={totals.isContract}
-            months={totals.months}
+            fee={feeBreakdown}
+            onToggleFee={(on) => patch({ stripeFee: on ? true : undefined })}
+            isContract={internalTotals.isContract}
+            months={internalTotals.months}
             lineCount={quote.lines.length}
           />
 
@@ -559,10 +596,10 @@ export function QuoteBuilder({
                   id="discount"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="1"
                   value={quote.discount || ""}
                   placeholder="0"
-                  onChange={(e) => patch({ discount: Math.max(0, Number(e.target.value) || 0) })}
+                  onChange={(e) => patch({ discount: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
                   className={inputCls}
                 />
               </Field>
