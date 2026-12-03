@@ -91,13 +91,29 @@ export default async function CotizacionesPage({
                 <p className="truncate text-sm text-signal-mist" title={r.projectTitle}>
                   {r.projectTitle || MODALIDAD_LABEL[r.modalidad]}
                 </p>
-                <p className="mt-4 text-2xl font-bold tracking-tight">{formatMoney(t.total)}</p>
-                <p className="text-xs text-signal-mist-dim">
-                  {t.isContract && t.monthly > 0
-                    ? `${formatMoney(t.monthlyWithTax)}/mes + ${formatMoney(t.oneTime)} únicos`
-                    : "Pago único"}
-                  {t.pendingPrices > 0 && ` · ${t.pendingPrices} sin precio`}
-                </p>
+                {t.isContract && t.monthlyWithTax > 0 ? (
+                  // Contrato con mensualidad: lo que se ve es lo que paga el cliente cada mes;
+                  // el total del compromiso mínimo va abajo, pequeño.
+                  <>
+                    <p className="mt-4 text-2xl font-bold tracking-tight">
+                      {formatMoney(t.monthlyWithTax)}
+                      <span className="ml-1 text-sm font-semibold text-signal-mist">/ mes</span>
+                    </p>
+                    <p className="text-[0.65rem] leading-snug text-signal-mist-dim">
+                      Contrato mínimo de {t.months} {t.months === 1 ? "mes" : "meses"}: {formatMoney(t.total)}
+                      {t.oneTimeTotal > 0 && ` (incluye ${formatMoney(t.oneTimeTotal)} en pagos únicos)`}
+                      {t.pendingPrices > 0 && ` · ${t.pendingPrices} sin precio`}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-4 text-2xl font-bold tracking-tight">{formatMoney(t.total)}</p>
+                    <p className="text-[0.65rem] leading-snug text-signal-mist-dim">
+                      Pago único
+                      {t.pendingPrices > 0 && ` · ${t.pendingPrices} sin precio`}
+                    </p>
+                  </>
+                )}
                 <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/5 pt-4">
                   <span className="text-xs text-signal-mist-dim">{formatDateLong(r.date)}</span>
                   <div className="flex gap-2">
